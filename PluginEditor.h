@@ -46,7 +46,8 @@ private:
 };
 
 // Custom Sun/Moon Theme Switcher Icon Button (Left-click cycles, Right-click opens 10-theme menu)
-class ThemeIconButton : public juce::Component
+class ThemeIconButton : public juce::Component,
+                        public juce::SettableTooltipClient
 {
 public:
     explicit ThemeIconButton(SketchLookAndFeel& lnf) : sketchLnf(lnf)

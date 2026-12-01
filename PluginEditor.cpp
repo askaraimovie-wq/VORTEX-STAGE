@@ -342,7 +342,7 @@ void ThemeIconButton::paint(juce::Graphics& g)
     g.fillEllipse(cx - r, cy - r, r * 2.0f, r * 2.0f);
 
     juce::Path halfMoon;
-    halfMoon.addPie(cx - r, cy - r, r * 2.0f, r * 2.0f, 0.25f, juce::MathConstants<float>::pi + 0.25f, 0.0f);
+    halfMoon.addPieSegment(cx - r, cy - r, r * 2.0f, r * 2.0f, 0.25f, juce::MathConstants<float>::pi + 0.25f, 0.0f);
     g.setColour(pal.isDark ? accent : ink.withAlpha(0.75f));
     g.fillPath(halfMoon);
 
@@ -1534,8 +1534,10 @@ VortexStageEditor::VortexStageEditor(VortexStageProcessor& p)
 
 void VortexStageEditor::parentHierarchyChanged()
 {
+#if JUCE_WINDOWS
     if (auto* peer = getPeer())
-        peer->setCurrentRenderingEngine(0); // Force Software Renderer (100% compatible with FL Studio)
+        peer->setCurrentRenderingEngine(0); // Force Software Renderer on Windows (100% FL Studio safe)
+#endif
     if (uiReady)
     {
         rebuildBackgroundCache();
