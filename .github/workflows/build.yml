@@ -26,11 +26,10 @@ jobs:
           echo "version=${VER}" >> $GITHUB_OUTPUT
           echo "Detected VORTEX STAGE version: ${VER}"
 
-      - name: Configure CMake (Windows)
+      - name: Configure CMake (Windows Auto-Detect VS)
         if: runner.os == 'Windows'
         shell: bash
         run: cmake -B build -A x64
-                
 
       - name: Configure CMake (macOS Universal)
         if: runner.os == 'macOS'
@@ -54,4 +53,3 @@ jobs:
         with:
           name: VortexStage_v${{ steps.ver.outputs.version }}_macOS_VST3
           path: build/VortexStage_artefacts/Release/VST3/VortexStage.vst3
-          
