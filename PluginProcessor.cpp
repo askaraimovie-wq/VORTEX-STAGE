@@ -19,19 +19,27 @@ VortexStageProcessor::VortexStageProcessor()
     pDucking      = apvts.getRawParameterValue("ducking");
     pMix          = apvts.getRawParameterValue("mix");
     pFreeze       = apvts.getRawParameterValue("freeze");
-    pProximity    = apvts.getRawParameterValue("proximity");
+
     pLowCut       = apvts.getRawParameterValue("lowCut");
-    pHeadShadow   = apvts.getRawParameterValue("headShadow");
-    pBassMono     = apvts.getRawParameterValue("bassMono");
+    pHighCut      = apvts.getRawParameterValue("highCut");
+    pDamping      = apvts.getRawParameterValue("damping");
+    pBrightness   = apvts.getRawParameterValue("brightness");
+
+    pMotionType   = apvts.getRawParameterValue("motionType");
+    pMotionRate   = apvts.getRawParameterValue("motionRate");
+    pMotionRadius = apvts.getRawParameterValue("motionRadius");
+    pMotionChaos  = apvts.getRawParameterValue("motionChaos");
+    pMotionPhase  = apvts.getRawParameterValue("motionPhase");
+
+    pProximity    = apvts.getRawParameterValue("proximity");
     pTransient    = apvts.getRawParameterValue("transient");
     pCrossBounce  = apvts.getRawParameterValue("crossBounce");
     pPreDelay     = apvts.getRawParameterValue("preDelay");
     pPreDelaySync = apvts.getRawParameterValue("preDelaySync");
     pTailMod      = apvts.getRawParameterValue("tailMod");
     pShimmer      = apvts.getRawParameterValue("shimmer");
-    pMotionMode   = apvts.getRawParameterValue("motionMode");
-    pMotionSpeed  = apvts.getRawParameterValue("motionSpeed");
-    pMotionDepth  = apvts.getRawParameterValue("motionDepth");
+    pHeadShadow   = apvts.getRawParameterValue("headShadow");
+    pBassMono     = apvts.getRawParameterValue("bassMono");
 }
 
 juce::AudioProcessorValueTreeState::ParameterLayout VortexStageProcessor::createParameterLayout()
@@ -44,39 +52,48 @@ juce::AudioProcessorValueTreeState::ParameterLayout VortexStageProcessor::create
     juce::StringArray wallNames;
     for (const auto& w : Vortex::getWallSpecs()) wallNames.add(w.name);
 
-    juce::StringArray syncNames { "Free (ms)", "1/64", "1/32", "1/16", "1/8", "1/8 Dot", "1/4" };
-    juce::StringArray motionNames { "Off", "Sway", "Orbit" };
+    juce::StringArray syncNames   { "Free (ms)", "1/64", "1/32", "1/16", "1/8", "1/8 Dot", "1/4" };
+    juce::StringArray motionNames { "Off", "Orbit", "Spin", "Random" };
 
-    params.push_back(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID("posX", 1), "Stage X", juce::NormalisableRange<float>(-1.0f, 1.0f, 0.001f), 0.22f));
-    params.push_back(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID("posY", 1), "Stage Y", juce::NormalisableRange<float>(0.0f, 1.0f, 0.001f), 0.45f));
-    params.push_back(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID("posZ", 1), "Z-Height", juce::NormalisableRange<float>(0.0f, 1.0f, 0.001f), 0.30f));
-
+    // Main 3D Stage
+    params.push_back(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID("posX", 1), "Stage X", juce::NormalisableRange<float>(-1.0f, 1.0f, 0.001f), 0.28f));
+    params.push_back(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID("posY", 1), "Stage Y", juce::NormalisableRange<float>(0.0f, 1.0f, 0.001f), 0.42f));
+    params.push_back(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID("posZ", 1), "Z-Height", juce::NormalisableRange<float>(0.0f, 1.0f, 0.001f), 0.32f));
     params.push_back(std::make_unique<juce::AudioParameterChoice>(juce::ParameterID("stage", 1), "Stage Type", stageNames, Vortex::StageScoringStage));
     params.push_back(std::make_unique<juce::AudioParameterChoice>(juce::ParameterID("wall", 1), "Wall Material", wallNames, Vortex::WallWood));
 
-    params.push_back(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID("depth", 1), "Depth", juce::NormalisableRange<float>(0.0f, 1.0f, 0.001f), 0.55f));
-    params.push_back(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID("width", 1), "Width", juce::NormalisableRange<float>(0.0f, 1.0f, 0.001f), 0.78f));
-    params.push_back(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID("spread", 1), "Spread", juce::NormalisableRange<float>(0.0f, 1.0f, 0.001f), 0.38f));
-    params.push_back(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID("air", 1), "Air", juce::NormalisableRange<float>(0.0f, 1.0f, 0.001f), 0.62f));
-    params.push_back(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID("ducking", 1), "Ducking", juce::NormalisableRange<float>(0.0f, 1.0f, 0.001f), 0.18f));
-    params.push_back(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID("mix", 1), "Mix", juce::NormalisableRange<float>(0.0f, 1.0f, 0.001f), 0.36f));
-    params.push_back(std::make_unique<juce::AudioParameterBool>(juce::ParameterID("freeze", 1), "Freeze", false));
+    // Bottom 6 Knobs + Freeze
+    params.push_back(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID("depth", 1),   "Depth",   juce::NormalisableRange<float>(0.0f, 1.0f, 0.001f), 0.55f));
+    params.push_back(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID("width", 1),   "Width",   juce::NormalisableRange<float>(0.0f, 1.0f, 0.001f), 0.78f));
+    params.push_back(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID("spread", 1),  "Spread",  juce::NormalisableRange<float>(0.0f, 1.0f, 0.001f), 0.40f));
+    params.push_back(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID("air", 1),     "Air",     juce::NormalisableRange<float>(0.0f, 1.0f, 0.001f), 0.62f));
+    params.push_back(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID("ducking", 1), "Ducking", juce::NormalisableRange<float>(0.0f, 1.0f, 0.001f), 0.20f));
+    params.push_back(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID("mix", 1),     "Mix",     juce::NormalisableRange<float>(0.0f, 1.0f, 0.001f), 0.38f));
+    params.push_back(std::make_unique<juce::AudioParameterBool>(juce::ParameterID("freeze", 1),   "Freeze",  false));
 
-    params.push_back(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID("proximity", 1), "Proximity", juce::NormalisableRange<float>(0.0f, 1.0f, 0.001f), 0.35f));
-    params.push_back(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID("lowCut", 1), "Low Cut", juce::NormalisableRange<float>(20.0f, 600.0f, 1.0f, 0.5f), 140.0f));
-    params.push_back(std::make_unique<juce::AudioParameterBool>(juce::ParameterID("headShadow", 1), "Head Shadow", true));
-    params.push_back(std::make_unique<juce::AudioParameterBool>(juce::ParameterID("bassMono", 1), "Bass Mono", true));
-    params.push_back(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID("transient", 1), "Transient Bypass", juce::NormalisableRange<float>(0.0f, 1.0f, 0.001f), 0.22f));
-    params.push_back(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID("crossBounce", 1), "Cross Bounce", juce::NormalisableRange<float>(0.0f, 1.0f, 0.001f), 0.35f));
+    // Tone Shape & EQ Filter
+    params.push_back(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID("lowCut", 1),     "Low Cut",    juce::NormalisableRange<float>(20.0f, 600.0f, 1.0f, 0.5f), 130.0f));
+    params.push_back(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID("highCut", 1),    "High Cut",   juce::NormalisableRange<float>(1500.0f, 20000.0f, 10.0f, 0.45f), 12500.0f));
+    params.push_back(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID("damping", 1),    "Damping",    juce::NormalisableRange<float>(0.0f, 1.0f, 0.001f), 0.42f));
+    params.push_back(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID("brightness", 1), "Brightness", juce::NormalisableRange<float>(0.0f, 1.0f, 0.001f), 0.56f));
 
-    params.push_back(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID("preDelay", 1), "Pre-Delay", juce::NormalisableRange<float>(0.0f, 150.0f, 0.1f, 0.65f), 18.0f));
-    params.push_back(std::make_unique<juce::AudioParameterChoice>(juce::ParameterID("preDelaySync", 1), "BPM Sync", syncNames, 0));
-    params.push_back(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID("tailMod", 1), "Tail Mod", juce::NormalisableRange<float>(0.0f, 1.0f, 0.001f), 0.32f));
-    params.push_back(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID("shimmer", 1), "Shimmer", juce::NormalisableRange<float>(0.0f, 1.0f, 0.001f), 0.0f));
+    // 3D Motion Section
+    params.push_back(std::make_unique<juce::AudioParameterChoice>(juce::ParameterID("motionType", 1),  "Motion Type",  motionNames, Vortex::MotionOff));
+    params.push_back(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID("motionRate", 1),   "Motion Rate",  juce::NormalisableRange<float>(0.05f, 2.5f, 0.01f, 0.6f), 0.30f));
+    params.push_back(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID("motionRadius", 1), "Motion Radius",juce::NormalisableRange<float>(0.0f, 1.0f, 0.001f), 0.42f));
+    params.push_back(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID("motionChaos", 1),  "Motion Chaos", juce::NormalisableRange<float>(0.0f, 1.0f, 0.001f), 0.22f));
+    params.push_back(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID("motionPhase", 1),  "Motion Phase", juce::NormalisableRange<float>(0.0f, 360.0f, 1.0f), 0.0f));
 
-    params.push_back(std::make_unique<juce::AudioParameterChoice>(juce::ParameterID("motionMode", 1), "Motion Mode", motionNames, 0));
-    params.push_back(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID("motionSpeed", 1), "Motion Speed", juce::NormalisableRange<float>(0.05f, 2.0f, 0.01f, 0.6f), 0.25f));
-    params.push_back(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID("motionDepth", 1), "Motion Depth", juce::NormalisableRange<float>(0.0f, 1.0f, 0.001f), 0.25f));
+    // Space & Pro FX
+    params.push_back(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID("proximity", 1),    "Proximity",       juce::NormalisableRange<float>(0.0f, 1.0f, 0.001f), 0.35f));
+    params.push_back(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID("transient", 1),    "Punch Saver",     juce::NormalisableRange<float>(0.0f, 1.0f, 0.001f), 0.24f));
+    params.push_back(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID("crossBounce", 1),  "Cross Bounce",    juce::NormalisableRange<float>(0.0f, 1.0f, 0.001f), 0.36f));
+    params.push_back(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID("preDelay", 1),     "Pre-Delay",       juce::NormalisableRange<float>(0.0f, 150.0f, 0.1f, 0.65f), 18.0f));
+    params.push_back(std::make_unique<juce::AudioParameterChoice>(juce::ParameterID("preDelaySync", 1),"BPM Sync",        syncNames, 0));
+    params.push_back(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID("tailMod", 1),      "Tail Mod",        juce::NormalisableRange<float>(0.0f, 1.0f, 0.001f), 0.32f));
+    params.push_back(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID("shimmer", 1),      "Shimmer",         juce::NormalisableRange<float>(0.0f, 1.0f, 0.001f), 0.0f));
+    params.push_back(std::make_unique<juce::AudioParameterBool>(juce::ParameterID("headShadow", 1),    "Head Shadow",     true));
+    params.push_back(std::make_unique<juce::AudioParameterBool>(juce::ParameterID("bassMono", 1),      "Bass Mono",       true));
 
     return { params.begin(), params.end() };
 }
@@ -107,7 +124,6 @@ void VortexStageProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
     const int numSamples = buffer.getNumSamples();
     if (numSamples <= 0) return;
 
-    // If mono input on stereo bus, duplicate left to right cleanly
     if (getTotalNumInputChannels() == 1 && buffer.getNumChannels() >= 2)
         buffer.copyFrom(1, 0, buffer, 0, 0, numSamples);
 
@@ -124,19 +140,27 @@ void VortexStageProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::
     dp.ducking         = pDucking->load(std::memory_order_relaxed);
     dp.mix             = pMix->load(std::memory_order_relaxed);
     dp.freeze          = pFreeze->load(std::memory_order_relaxed) > 0.5f;
-    dp.proximity       = pProximity->load(std::memory_order_relaxed);
+
     dp.lowCutHz        = pLowCut->load(std::memory_order_relaxed);
-    dp.headShadow      = pHeadShadow->load(std::memory_order_relaxed) > 0.5f;
-    dp.bassMono        = pBassMono->load(std::memory_order_relaxed) > 0.5f;
+    dp.highCutHz       = pHighCut->load(std::memory_order_relaxed);
+    dp.damping         = pDamping->load(std::memory_order_relaxed);
+    dp.brightness      = pBrightness->load(std::memory_order_relaxed);
+
+    dp.motionType      = (int)std::round(pMotionType->load(std::memory_order_relaxed));
+    dp.motionRate      = pMotionRate->load(std::memory_order_relaxed);
+    dp.motionRadius    = pMotionRadius->load(std::memory_order_relaxed);
+    dp.motionChaos     = pMotionChaos->load(std::memory_order_relaxed);
+    dp.motionPhase     = pMotionPhase->load(std::memory_order_relaxed);
+
+    dp.proximity       = pProximity->load(std::memory_order_relaxed);
     dp.transientBypass = pTransient->load(std::memory_order_relaxed);
     dp.crossBounce     = pCrossBounce->load(std::memory_order_relaxed);
     dp.preDelayMs      = pPreDelay->load(std::memory_order_relaxed);
     dp.preDelaySync    = (int)std::round(pPreDelaySync->load(std::memory_order_relaxed));
     dp.tailMod         = pTailMod->load(std::memory_order_relaxed);
     dp.shimmer         = pShimmer->load(std::memory_order_relaxed);
-    dp.motionMode      = (int)std::round(pMotionMode->load(std::memory_order_relaxed));
-    dp.motionSpeed     = pMotionSpeed->load(std::memory_order_relaxed);
-    dp.motionDepth     = pMotionDepth->load(std::memory_order_relaxed);
+    dp.headShadow      = pHeadShadow->load(std::memory_order_relaxed) > 0.5f;
+    dp.bassMono        = pBassMono->load(std::memory_order_relaxed) > 0.5f;
 
     if (auto* ph = getPlayHead())
     {
@@ -185,17 +209,22 @@ void VortexStageProcessor::loadFactoryPreset(int index)
     setParam("air",          pr.air);
     setParam("ducking",      pr.ducking);
     setParam("mix",          pr.mix);
-    setParam("proximity",    pr.proximity);
     setParam("lowCut",       pr.lowCutHz);
+    setParam("highCut",      pr.highCutHz);
+    setParam("damping",      pr.damping);
+    setParam("brightness",   pr.brightness);
+    setParam("motionType",   (float)pr.motionType);
+    setParam("motionRate",   pr.motionRate);
+    setParam("motionRadius", pr.motionRadius);
+    setParam("motionChaos",  pr.motionChaos);
+    setParam("motionPhase",  pr.motionPhase);
+    setParam("proximity",    pr.proximity);
     setParam("transient",    pr.transientBypass);
     setParam("crossBounce",  pr.crossBounce);
     setParam("preDelay",     pr.preDelayMs);
     setParam("preDelaySync", (float)pr.preDelaySync);
     setParam("tailMod",      pr.tailMod);
     setParam("shimmer",      pr.shimmer);
-    setParam("motionMode",   (float)pr.motionMode);
-    setParam("motionSpeed",  pr.motionSpeed);
-    setParam("motionDepth",  pr.motionDepth);
     setParam("headShadow",   pr.headShadow ? 1.0f : 0.0f);
     setParam("bassMono",     pr.bassMono ? 1.0f : 0.0f);
     setParam("freeze",       pr.freeze ? 1.0f : 0.0f);

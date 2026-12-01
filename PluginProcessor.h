@@ -41,10 +41,12 @@ public:
     static juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
 
     // Thread-safe UI telemetry from DSP
-    float getUiInputLevel() const { return dsp.getInputLevel(); }
-    float getUiActiveX()    const { return dsp.getActiveX(); }
-    float getUiActiveY()    const { return dsp.getActiveY(); }
-    float getUiDuckAmount() const { return dsp.getDuckAmount(); }
+    float getUiInputLevel()  const { return dsp.getInputLevel(); }
+    float getUiActiveX()     const { return dsp.getActiveX(); }
+    float getUiActiveY()     const { return dsp.getActiveY(); }
+    float getUiActiveZ()     const { return dsp.getActiveZ(); }
+    float getUiMotionPhase() const { return dsp.getMotionPhase(); }
+    float getUiDuckAmount()  const { return dsp.getDuckAmount(); }
 
     // Persistent UI preferences saved with DAW state
     std::atomic<int>  uiThemeIndex { 0 };
@@ -55,7 +57,6 @@ private:
     Vortex::VortexDSP dsp;
     int currentPresetIndex = 0;
 
-    // Raw atomic parameter pointers (zero-allocation audio thread reads)
     std::atomic<float>* pPosX = nullptr;
     std::atomic<float>* pPosY = nullptr;
     std::atomic<float>* pPosZ = nullptr;
@@ -68,19 +69,27 @@ private:
     std::atomic<float>* pDucking = nullptr;
     std::atomic<float>* pMix = nullptr;
     std::atomic<float>* pFreeze = nullptr;
-    std::atomic<float>* pProximity = nullptr;
+
     std::atomic<float>* pLowCut = nullptr;
-    std::atomic<float>* pHeadShadow = nullptr;
-    std::atomic<float>* pBassMono = nullptr;
+    std::atomic<float>* pHighCut = nullptr;
+    std::atomic<float>* pDamping = nullptr;
+    std::atomic<float>* pBrightness = nullptr;
+
+    std::atomic<float>* pMotionType = nullptr;
+    std::atomic<float>* pMotionRate = nullptr;
+    std::atomic<float>* pMotionRadius = nullptr;
+    std::atomic<float>* pMotionChaos = nullptr;
+    std::atomic<float>* pMotionPhase = nullptr;
+
+    std::atomic<float>* pProximity = nullptr;
     std::atomic<float>* pTransient = nullptr;
     std::atomic<float>* pCrossBounce = nullptr;
     std::atomic<float>* pPreDelay = nullptr;
     std::atomic<float>* pPreDelaySync = nullptr;
     std::atomic<float>* pTailMod = nullptr;
     std::atomic<float>* pShimmer = nullptr;
-    std::atomic<float>* pMotionMode = nullptr;
-    std::atomic<float>* pMotionSpeed = nullptr;
-    std::atomic<float>* pMotionDepth = nullptr;
+    std::atomic<float>* pHeadShadow = nullptr;
+    std::atomic<float>* pBassMono = nullptr;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(VortexStageProcessor)
 };

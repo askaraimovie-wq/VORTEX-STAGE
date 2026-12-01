@@ -42,12 +42,13 @@ enum WallMaterial
     NumWallMaterials
 };
 
-enum MotionMode
+enum MotionType
 {
     MotionOff = 0,
-    MotionSway,
     MotionOrbit,
-    NumMotionModes
+    MotionSpin,
+    MotionRandom,
+    NumMotionTypes
 };
 
 enum SyncDiv
@@ -120,35 +121,45 @@ inline const std::array<WallSpec, NumWallMaterials>& getWallSpecs()
 
 struct DSPParams
 {
-    float posX = 0.0f;             // -1..1
-    float posY = 0.45f;            // 0 (mic) .. 1 (back wall)
-    float posZ = 0.25f;            // 0 (floor) .. 1 (ceiling)
+    // Main 3D Stage
+    float posX = 0.28f;             // -1..1
+    float posY = 0.42f;             // 0 (mic) .. 1 (back wall)
+    float posZ = 0.32f;             // 0 (floor) .. 1 (ceiling)
     int   stageType = StageScoringStage;
     int   wallMaterial = WallWood;
 
-    float depth = 0.55f;           // 0..1
-    float width = 0.75f;           // 0..1
-    float spread = 0.35f;          // 0..1
-    float air = 0.60f;             // 0..1
-    float ducking = 0.18f;         // 0..1
-    float mix = 0.35f;             // 0..1
+    // Main 6 Knobs + Freeze
+    float depth = 0.55f;            // 0..1
+    float width = 0.78f;            // 0..1
+    float spread = 0.40f;           // 0..1
+    float air = 0.62f;              // 0..1
+    float ducking = 0.20f;          // 0..1
+    float mix = 0.38f;              // 0..1
     bool  freeze = false;
 
-    float proximity = 0.35f;       // 0..1
-    float lowCutHz = 140.0f;       // 20..600 Hz
-    bool  headShadow = true;
-    bool  bassMono = true;
-    float transientBypass = 0.25f; // 0..1
-    float crossBounce = 0.35f;     // 0..1
+    // Tone Shape & EQ Filter (Tone & Motion Control Page)
+    float lowCutHz = 130.0f;        // 20..600 Hz (Abbey Road mud cleaner)
+    float highCutHz = 12500.0f;     // 1500..20000 Hz (smooth wet roll-off)
+    float damping = 0.42f;          // 0..1 (reverb tail HF decay damping)
+    float brightness = 0.56f;       // 0..1 (0.5 = neutral, presence shelf)
 
-    float preDelayMs = 18.0f;      // 0..150 ms
-    int   preDelaySync = SyncFree;
-    float tailMod = 0.30f;         // 0..1
-    float shimmer = 0.0f;          // 0..1
+    // 3D Motion Section (Tone & Motion Control Page)
+    int   motionType = MotionOff;   // Off / Orbit / Spin / Random
+    float motionRate = 0.30f;       // 0.05..2.5 Hz
+    float motionRadius = 0.42f;     // 0..1
+    float motionChaos = 0.22f;      // 0..1 (organic wander modulation)
+    float motionPhase = 0.0f;       // 0..360 degrees
 
-    int   motionMode = MotionOff;
-    float motionSpeed = 0.25f;     // 0.05..2.0 Hz
-    float motionDepth = 0.30f;     // 0..1
+    // Space & Pro FX Controls
+    float proximity = 0.35f;        // 0..1 (warm mic bass when close)
+    float transientBypass = 0.24f;  // 0..1 (punch saver)
+    float crossBounce = 0.36f;      // 0..1 (opposite wall cross-stage bounce)
+    float preDelayMs = 18.0f;       // 0..150 ms
+    int   preDelaySync = SyncFree;  // BPM sync division
+    float tailMod = 0.32f;          // 0..1 (Valhalla-style lush chorus tail)
+    float shimmer = 0.0f;           // 0..1 (+1 octave shimmer)
+    bool  headShadow = true;        // binaural contralateral LP + ITD
+    bool  bassMono = true;          // <120Hz wet summed to mono
 
     double hostBpm = 120.0;
 };
@@ -229,6 +240,20 @@ struct BiquadFilter
         b0 =  (1.0f + cosw) * 0.5f * invA0;
         b1 = -(1.0f + cosw) * invA0;
         b2 =  (1.0f + cosw) * 0.5f * invA0;
+        a1 = (-2.0f * cosw) * invA0;
+        a2 = (1.0f - alpha) * invA0;
+    }
+
+    void setLowPass(float hz, float q, double sr)
+    {
+        hz = std::clamp(hz, 120.0f, (float)(sr * 0.46));
+        float w0 = kTwoPi * hz / (float)sr;
+        float cosw = std::cos(w0);
+        float alpha = std::sin(w0) / (2.0f * q);
+        float invA0 = 1.0f / (1.0f + alpha);
+        b0 = (1.0f - cosw) * 0.5f * invA0;
+        b1 = (1.0f - cosw) * invA0;
+        b2 = (1.0f - cosw) * 0.5f * invA0;
         a1 = (-2.0f * cosw) * invA0;
         a2 = (1.0f - alpha) * invA0;
     }
@@ -396,6 +421,7 @@ public:
         sAir.setSampleRate(sr, 25.0f);
         sDucking.setSampleRate(sr, 25.0f);
         sMix.setSampleRate(sr, 20.0f);
+        sDamping.setSampleRate(sr, 30.0f);
         sShimmer.setSampleRate(sr, 30.0f);
         sTailMod.setSampleRate(sr, 30.0f);
         sCrossBounce.setSampleRate(sr, 25.0f);
@@ -405,6 +431,8 @@ public:
         sWallDamp.setSampleRate(sr, 35.0f);
         sWallEr.setSampleRate(sr, 30.0f);
         sPreDelay.setSampleRate(sr, 35.0f);
+        sMotionRadius.setSampleRate(sr, 30.0f);
+        sMotionChaos.setSampleRate(sr, 30.0f);
 
         itdDelayL.init((int)(sr * 0.025));
         itdDelayR.init((int)(sr * 0.025));
@@ -472,6 +500,8 @@ public:
         elevShelfL.reset(); elevShelfR.reset();
         wallTiltL.reset(); wallTiltR.reset();
         wetLowCutL.reset(); wetLowCutR.reset();
+        wetHighCutL.reset(); wetHighCutR.reset();
+        wetBrightShelfL.reset(); wetBrightShelfR.reset();
         bassMonoLpL.reset(); bassMonoLpR.reset();
 
         envFast = envSlow = duckEnv = meterEnv = 0.0f;
@@ -486,10 +516,13 @@ public:
         sAir.reset(params.air);
         sDucking.reset(params.ducking);
         sMix.reset(params.mix);
+        sDamping.reset(params.damping);
         sShimmer.reset(params.shimmer);
         sTailMod.reset(params.tailMod);
         sCrossBounce.reset(params.crossBounce);
         sFreezeFade.reset(params.freeze ? 1.0f : 0.0f);
+        sMotionRadius.reset(params.motionRadius);
+        sMotionChaos.reset(params.motionChaos);
 
         const auto& st = getStageSpecs()[(size_t)std::clamp(params.stageType, 0, NumStageTypes - 1)];
         const auto& wl = getWallSpecs()[(size_t)std::clamp(params.wallMaterial, 0, NumWallMaterials - 1)];
@@ -515,10 +548,13 @@ public:
         sAir.setTarget(std::clamp(p.air, 0.0f, 1.0f));
         sDucking.setTarget(std::clamp(p.ducking, 0.0f, 1.0f));
         sMix.setTarget(std::clamp(p.mix, 0.0f, 1.0f));
+        sDamping.setTarget(std::clamp(p.damping, 0.0f, 1.0f));
         sShimmer.setTarget(std::clamp(p.shimmer, 0.0f, 1.0f));
         sTailMod.setTarget(std::clamp(p.tailMod, 0.0f, 1.0f));
         sCrossBounce.setTarget(std::clamp(p.crossBounce, 0.0f, 1.0f));
         sFreezeFade.setTarget(p.freeze ? 1.0f : 0.0f);
+        sMotionRadius.setTarget(std::clamp(p.motionRadius, 0.0f, 1.0f));
+        sMotionChaos.setTarget(std::clamp(p.motionChaos, 0.0f, 1.0f));
 
         sStageSize.setTarget(st.sizeScale);
         sStageRt60.setTarget(st.baseRt60);
@@ -539,18 +575,29 @@ public:
         }
         sPreDelay.setTarget(std::clamp(pdMs, 0.5f, 550.0f));
 
+        // Tone Shape EQ Biquads (Low Cut + High Cut + Brightness Shelf)
         wetLowCutL.setHighPass(p.lowCutHz, 0.7071f, sr);
         wetLowCutR.setHighPass(p.lowCutHz, 0.7071f, sr);
 
+        wetHighCutL.setLowPass(p.highCutHz, 0.7071f, sr);
+        wetHighCutR.setLowPass(p.highCutHz, 0.7071f, sr);
+
+        float brightDb = (std::clamp(p.brightness, 0.0f, 1.0f) - 0.5f) * 12.0f; // -6dB .. +6dB
+        wetBrightShelfL.setHighShelf(3600.0f, brightDb, sr);
+        wetBrightShelfR.setHighShelf(3600.0f, brightDb, sr);
+
+        // Proximity warm bass boost when close to front mic
         float closeAmt = std::max(0.0f, 1.0f - (p.posY * 1.9f));
         float proxDb = closeAmt * p.proximity * 6.5f;
         proxShelfL.setLowShelf(145.0f, proxDb, sr);
         proxShelfR.setLowShelf(145.0f, proxDb, sr);
 
+        // Z-Height elevation high shelf
         float elevDb = (p.posZ - 0.35f) * 5.0f;
         elevShelfL.setHighShelf(5200.0f, elevDb, sr);
         elevShelfR.setHighShelf(5200.0f, elevDb, sr);
 
+        // Wall spectral tilt
         float wallTiltDb = wl.brightTilt * 5.5f;
         wallTiltL.setHighShelf(3400.0f, wallTiltDb, sr);
         wallTiltR.setHighShelf(3400.0f, wallTiltDb, sr);
@@ -562,7 +609,8 @@ public:
 
         const auto& st = getStageSpecs()[(size_t)std::clamp(params.stageType, 0, NumStageTypes - 1)];
         const float apGain = std::clamp(st.diffusion * 0.72f, 0.30f, 0.72f);
-        const float motionInc = kTwoPi * std::clamp(params.motionSpeed, 0.05f, 2.5f) / (float)sr;
+        const float motionInc = kTwoPi * std::clamp(params.motionRate, 0.05f, 2.5f) / (float)sr;
+        const float phaseRad = params.motionPhase * (kPi / 180.0f);
 
         static const float erTimesL[4] = { 7.3f, 14.9f, 23.1f, 34.7f };
         static const float erTimesR[4] = { 9.1f, 17.3f, 26.9f, 38.3f };
@@ -570,6 +618,7 @@ public:
 
         float lastEffX = params.posX;
         float lastEffY = params.posY;
+        float lastEffZ = params.posZ;
 
         for (int i = 0; i < numSamples; ++i)
         {
@@ -586,6 +635,7 @@ public:
             float air = sAir.next();
             float duckAmt = sDucking.next();
             float mix = sMix.next();
+            float dampKnob = sDamping.next();
             float shimmerAmt = sShimmer.next();
             float modAmt = sTailMod.next();
             float crossAmt = sCrossBounce.next();
@@ -595,29 +645,54 @@ public:
             float wallDampHz = sWallDamp.next();
             float wallErGain = sWallEr.next();
             float preDelayMs = sPreDelay.next();
+            float mRadius = sMotionRadius.next();
+            float mChaos  = sMotionChaos.next();
 
-            // 1. 3D Auto-Motion
+            // 1. 3D Motion Engine (Off / Orbit / Spin / Random with Rate, Radius, Chaos, Phase)
             float effX = pX;
             float effY = pY;
-            if (params.motionMode != MotionOff)
+            float effZ = pZ;
+            if (params.motionType != MotionOff)
             {
                 motionPhase += motionInc;
-                if (motionPhase >= kTwoPi) motionPhase -= kTwoPi;
-                float mDepth = params.motionDepth * 0.55f;
-                if (params.motionMode == MotionSway)
+                if (motionPhase >= kTwoPi * 64.0f) motionPhase -= kTwoPi * 64.0f;
+
+                float ph = motionPhase + phaseRad;
+                // Organic chaos perturbation (irrational harmonic ratios)
+                float chaosX = mChaos * 0.28f * (std::sin(ph * 1.732f) * 0.6f + std::cos(ph * 2.618f) * 0.4f);
+                float chaosY = mChaos * 0.20f * (std::cos(ph * 1.414f) * 0.6f + std::sin(ph * 2.236f) * 0.4f);
+                float chaosZ = mChaos * 0.16f * std::sin(ph * 1.272f);
+
+                if (params.motionType == MotionOrbit)
                 {
-                    effX = std::clamp(pX + std::sin(motionPhase) * mDepth, -1.0f, 1.0f);
+                    float rx = mRadius * 0.68f;
+                    float ry = mRadius * 0.34f;
+                    effX = std::clamp(pX + std::cos(ph) * rx + chaosX, -0.98f, 0.98f);
+                    effY = std::clamp(pY + std::sin(ph) * ry + chaosY,  0.04f, 0.96f);
+                    effZ = std::clamp(pZ + chaosZ, 0.0f, 1.0f);
                 }
-                else if (params.motionMode == MotionOrbit)
+                else if (params.motionType == MotionSpin)
                 {
-                    effX = std::clamp(pX + std::sin(motionPhase) * mDepth, -1.0f, 1.0f);
-                    effY = std::clamp(pY + std::cos(motionPhase) * (mDepth * 0.65f), 0.02f, 0.98f);
+                    float r = mRadius * 0.78f;
+                    effX = std::clamp(std::cos(ph) * r + chaosX, -0.98f, 0.98f);
+                    effY = std::clamp(0.50f + std::sin(ph) * (r * 0.56f) + chaosY, 0.05f, 0.95f);
+                    effZ = std::clamp(pZ + std::sin(ph * 0.5f) * (mRadius * 0.25f) + chaosZ, 0.0f, 1.0f);
+                }
+                else if (params.motionType == MotionRandom)
+                {
+                    float r = mRadius * 0.72f;
+                    float wx = 0.50f * std::sin(ph * 0.71f) + 0.32f * std::cos(ph * 1.37f) + 0.18f * std::sin(ph * 2.43f);
+                    float wy = 0.50f * std::cos(ph * 0.89f) + 0.32f * std::sin(ph * 1.63f) + 0.18f * std::cos(ph * 2.11f);
+                    effX = std::clamp(pX + wx * r + chaosX, -0.98f, 0.98f);
+                    effY = std::clamp(pY + wy * (r * 0.52f) + chaosY, 0.04f, 0.96f);
+                    effZ = std::clamp(pZ + (0.5f * std::sin(ph * 0.97f) * mRadius * 0.3f) + chaosZ, 0.0f, 1.0f);
                 }
             }
             lastEffX = effX;
             lastEffY = effY;
+            lastEffZ = effZ;
 
-            // 2. Transient Bypass + Smart Ducking
+            // 2. Transient Bypass + Smart Ducking Envelopes
             envFast += (absIn > envFast ? fastAtk : fastRel) * (absIn - envFast);
             envSlow += (absIn > envSlow ? slowAtk : slowRel) * (absIn - envSlow);
             float transientRatio = std::max(0.0f, envFast - envSlow);
@@ -675,7 +750,7 @@ public:
                 airLpL.setCutoff(std::clamp(airCut, 1200.0f, 19500.0f), sr);
                 airLpR.setCutoff(std::clamp(airCut, 1200.0f, 19500.0f), sr);
 
-                float erCut = std::clamp(wallDampHz * (0.45f + 0.75f * air), 900.0f, 18500.0f);
+                float erCut = std::clamp(wallDampHz * (0.45f + 0.75f * air) * (1.25f - 0.55f * dampKnob), 850.0f, 18500.0f);
                 erLpL.setCutoff(erCut, sr);
                 erLpR.setCutoff(erCut, sr);
             }
@@ -694,13 +769,13 @@ public:
             float revInL = preDelayL.readLinear(pdSamples);
             float revInR = preDelayR.readLinear(pdSamples);
 
-            // 5. Early Reflections (10 Wall Materials + Z-Height ceiling/floor shift + Cross-Stage Bounce)
+            // 5. Early Reflections (10 Wall Materials + Z-Height + Cross-Stage Bounce)
             erDelayL.push(revInL);
             erDelayR.push(revInR);
 
             float erSumL = 0.0f;
             float erSumR = 0.0f;
-            float zErShift = 0.85f + 0.30f * pZ;
+            float zErShift = 0.85f + 0.30f * effZ;
             float erScale = (float)(sr * 0.001) * std::clamp(stageSize, 0.35f, 1.9f) * zErShift;
             float leftWallShift  = 1.0f + effX * 0.25f;
             float rightWallShift = 1.0f - effX * 0.25f;
@@ -731,7 +806,9 @@ public:
             float rt60 = std::clamp(stageRt60 * (0.35f + depth * 1.45f), 0.18f, 18.0f);
             if ((i & 15) == 0)
             {
-                float fdnDamp = std::clamp(wallDampHz * (0.38f + air * 0.92f), 850.0f, 18500.0f);
+                // Combine Wall Material damping, AIR knob, and dedicated DAMPING knob
+                float dampFactor = std::clamp(1.38f - dampKnob * 0.92f, 0.22f, 1.38f);
+                float fdnDamp = std::clamp(wallDampHz * (0.38f + air * 0.92f) * dampFactor, 650.0f, 18500.0f);
                 fdnDamp = fdnDamp * (1.0f - freezeFade) + 17000.0f * freezeFade;
                 for (int c = 0; c < 8; ++c)
                     fdnLp[c].setCutoff(fdnDamp, sr);
@@ -799,11 +876,11 @@ public:
             float wetL = erOutL * 0.65f + tailL * tailScale;
             float wetR = erOutR * 0.65f + tailR * tailScale;
 
-            // 7. Abbey Road Low-Cut
-            wetL = wetLowCutL.process(wetL);
-            wetR = wetLowCutR.process(wetR);
+            // 7. Tone Shape EQ Filter Chain (Low Cut -> High Cut -> Brightness Shelf)
+            wetL = wetBrightShelfL.process(wetHighCutL.process(wetLowCutL.process(wetL)));
+            wetR = wetBrightShelfR.process(wetHighCutR.process(wetLowCutR.process(wetR)));
 
-            // 8. Stereo Width
+            // 8. Stereo Width (Mid-Side)
             float mid  = 0.5f * (wetL + wetR);
             float side = 0.5f * (wetL - wetR) * (width * 1.65f);
             wetL = mid + side;
@@ -821,7 +898,7 @@ public:
                 wetR = loMono + hiR;
             }
 
-            // 10. Smart Ducking + Mix
+            // 10. Smart Ducking + Distance-Coupled Mix
             wetL *= smartDuckGain;
             wetR *= smartDuckGain;
 
@@ -840,21 +917,26 @@ public:
         uiInputLevel.store(std::clamp(meterEnv * 3.5f, 0.0f, 1.0f), std::memory_order_relaxed);
         uiActiveX.store(lastEffX, std::memory_order_relaxed);
         uiActiveY.store(lastEffY, std::memory_order_relaxed);
+        uiActiveZ.store(lastEffZ, std::memory_order_relaxed);
+        uiMotionPhase.store(motionPhase, std::memory_order_relaxed);
         uiDuckAmount.store(std::clamp(duckEnv * params.ducking * 8.0f, 0.0f, 1.0f), std::memory_order_relaxed);
     }
 
-    float getInputLevel() const { return uiInputLevel.load(std::memory_order_relaxed); }
-    float getActiveX()    const { return uiActiveX.load(std::memory_order_relaxed); }
-    float getActiveY()    const { return uiActiveY.load(std::memory_order_relaxed); }
-    float getDuckAmount() const { return uiDuckAmount.load(std::memory_order_relaxed); }
+    float getInputLevel()  const { return uiInputLevel.load(std::memory_order_relaxed); }
+    float getActiveX()     const { return uiActiveX.load(std::memory_order_relaxed); }
+    float getActiveY()     const { return uiActiveY.load(std::memory_order_relaxed); }
+    float getActiveZ()     const { return uiActiveZ.load(std::memory_order_relaxed); }
+    float getMotionPhase() const { return uiMotionPhase.load(std::memory_order_relaxed); }
+    float getDuckAmount()  const { return uiDuckAmount.load(std::memory_order_relaxed); }
 
 private:
     double sr = 44100.0;
     DSPParams params;
 
     SmoothParam sPosX, sPosY, sPosZ, sDepth, sWidth, sSpread, sAir, sDucking, sMix;
-    SmoothParam sShimmer, sTailMod, sCrossBounce, sFreezeFade;
+    SmoothParam sDamping, sShimmer, sTailMod, sCrossBounce, sFreezeFade;
     SmoothParam sStageSize, sStageRt60, sWallDamp, sWallEr, sPreDelay;
+    SmoothParam sMotionRadius, sMotionChaos;
 
     FastDelay itdDelayL, itdDelayR;
     FastDelay spreadDelayL, spreadDelayR;
@@ -878,6 +960,8 @@ private:
     BiquadFilter elevShelfL, elevShelfR;
     BiquadFilter wallTiltL, wallTiltR;
     BiquadFilter wetLowCutL, wetLowCutR;
+    BiquadFilter wetHighCutL, wetHighCutR;
+    BiquadFilter wetBrightShelfL, wetBrightShelfR;
     OnePoleLP bassMonoLpL, bassMonoLpR;
 
     float fastAtk = 0.01f, fastRel = 0.001f;
@@ -887,10 +971,12 @@ private:
     float envFast = 0.0f, envSlow = 0.0f, duckEnv = 0.0f, meterEnv = 0.0f;
     float motionPhase = 0.0f;
 
-    std::atomic<float> uiInputLevel { 0.0f };
-    std::atomic<float> uiActiveX    { 0.0f };
-    std::atomic<float> uiActiveY    { 0.45f };
-    std::atomic<float> uiDuckAmount { 0.0f };
+    std::atomic<float> uiInputLevel  { 0.0f };
+    std::atomic<float> uiActiveX     { 0.28f };
+    std::atomic<float> uiActiveY     { 0.42f };
+    std::atomic<float> uiActiveZ     { 0.32f };
+    std::atomic<float> uiMotionPhase { 0.0f };
+    std::atomic<float> uiDuckAmount  { 0.0f };
 };
 
 } // namespace Vortex

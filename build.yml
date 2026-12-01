@@ -26,10 +26,10 @@ jobs:
           echo "version=${VER}" >> $GITHUB_OUTPUT
           echo "Detected VORTEX STAGE version: ${VER}"
 
-      - name: Configure CMake (Windows)
+      - name: Configure CMake (Windows Auto-Detect VS)
         if: runner.os == 'Windows'
         shell: bash
-        run: cmake -B build -G "Visual Studio 17 2022" -A x64 -DCMAKE_BUILD_TYPE=Release
+        run: cmake -B build -A x64
 
       - name: Configure CMake (macOS Universal)
         if: runner.os == 'macOS'

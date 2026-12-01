@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.22)
 
 # ==============================================================================
-# CHANGE VERSION NUMBER HERE ONLY (Automatically updates UI, VST3 & GitHub Build)
+# CHANGE VERSION NUMBER HERE ONLY (Updates UI, VST3 Binary & GitHub Build Zip!)
 # ==============================================================================
 set(VORTEX_VERSION "1.0.0")
 
@@ -44,7 +44,7 @@ juce_add_plugin(VortexStage
 
 juce_generate_juce_header(VortexStage)
 
-# Flat root layout — ZERO sub-folders required!
+# Flat root directory - ZERO code subfolders required!
 target_sources(VortexStage PRIVATE
     VortexDSP.h
     VortexThemes.h
@@ -56,6 +56,7 @@ target_sources(VortexStage PRIVATE
 
 target_compile_definitions(VortexStage PUBLIC
     VORTEX_VER_RAW=${VORTEX_VERSION}
+    JUCE_DIRECT2D=0
     JUCE_WEB_BROWSER=0
     JUCE_USE_CURL=0
     JUCE_VST3_CAN_REPLACE_VST2=0
