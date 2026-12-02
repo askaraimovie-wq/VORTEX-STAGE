@@ -3,9 +3,9 @@ cmake_minimum_required(VERSION 3.22)
 # ==============================================================================
 # CHANGE VERSION NUMBER HERE ONLY (Updates UI, VST3 Binary & GitHub Build Zip!)
 # ==============================================================================
-set(VORTEX_VERSION "1.0.0")
+set(VORTEX_VERSION "1.0.1")
 
-project(VortexStage VERSION ${VORTEX_VERSION} LANGUAGES C CXX)
+project(VORTEXSTAGE VERSION ${VORTEX_VERSION} LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -20,19 +20,14 @@ FetchContent_Declare(
 )
 FetchContent_MakeAvailable(JUCE)
 
-set(PLUGIN_FORMATS VST3 Standalone)
-if(APPLE)
-    list(APPEND PLUGIN_FORMATS AU)
-endif()
-
-juce_add_plugin(VortexStage
+juce_add_plugin(VORTEXSTAGE
     COMPANY_NAME "Noise Mu6ix Studio"
     PLUGIN_MANUFACTURER_CODE Nm6x
     PLUGIN_CODE VxSt
-    PLUGIN_NAME "VORTEX STAGE"
-    PRODUCT_NAME "VortexStage"
+    PLUGIN_NAME "VORTEXSTAGE"
+    PRODUCT_NAME "VORTEXSTAGE"
     VERSION "${VORTEX_VERSION}"
-    FORMATS ${PLUGIN_FORMATS}
+    FORMATS VST3
     IS_SYNTH FALSE
     NEEDS_MIDI_INPUT FALSE
     NEEDS_MIDI_OUTPUT FALSE
@@ -42,10 +37,10 @@ juce_add_plugin(VortexStage
     VST3_CATEGORIES "Fx" "Reverb" "Spatial"
 )
 
-juce_generate_juce_header(VortexStage)
+juce_generate_juce_header(VORTEXSTAGE)
 
 # Flat root directory - ZERO code subfolders required!
-target_sources(VortexStage PRIVATE
+target_sources(VORTEXSTAGE PRIVATE
     VortexDSP.h
     VortexThemes.h
     PluginProcessor.h
@@ -54,7 +49,7 @@ target_sources(VortexStage PRIVATE
     PluginEditor.cpp
 )
 
-target_compile_definitions(VortexStage PUBLIC
+target_compile_definitions(VORTEXSTAGE PUBLIC
     VORTEX_VER_RAW=${VORTEX_VERSION}
     JUCE_DIRECT2D=0
     JUCE_WEB_BROWSER=0
@@ -62,7 +57,7 @@ target_compile_definitions(VortexStage PUBLIC
     JUCE_VST3_CAN_REPLACE_VST2=0
 )
 
-target_link_libraries(VortexStage
+target_link_libraries(VORTEXSTAGE
     PRIVATE
         juce::juce_audio_utils
         juce::juce_audio_processors

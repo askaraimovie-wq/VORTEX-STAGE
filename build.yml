@@ -1,4 +1,4 @@
-name: Build VORTEX STAGE VST3
+name: Build VORTEXSTAGE Windows VST3
 
 on:
   push:
@@ -6,13 +6,9 @@ on:
   workflow_dispatch:
 
 jobs:
-  build:
-    name: Build (${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [windows-latest, macos-latest]
+  build-windows:
+    name: Build VORTEXSTAGE (Windows VST3)
+    runs-on: windows-latest
 
     steps:
       - name: Checkout Repository
@@ -24,32 +20,18 @@ jobs:
         run: |
           VER=$(grep -E 'set\(VORTEX_VERSION' CMakeLists.txt | sed -E 's/.*"([^"]+)".*/\1/')
           echo "version=${VER}" >> $GITHUB_OUTPUT
-          echo "Detected VORTEX STAGE version: ${VER}"
+          echo "Detected VORTEXSTAGE version: ${VER}"
 
-      - name: Configure CMake (Windows Auto-Detect VS)
-        if: runner.os == 'Windows'
+      - name: Configure CMake (Windows x64 Auto-Detect VS)
         shell: bash
         run: cmake -B build -A x64
 
-      - name: Configure CMake (macOS Universal)
-        if: runner.os == 'macOS'
+      - name: Build Windows VST3 Only
         shell: bash
-        run: cmake -B build -G Xcode -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" -DCMAKE_BUILD_TYPE=Release
-
-      - name: Build VST3 Plugin
-        shell: bash
-        run: cmake --build build --config Release --target VortexStage_VST3 --parallel
+        run: cmake --build build --config Release --target VORTEXSTAGE_VST3 --parallel
 
       - name: Upload Windows VST3 Artifact
-        if: runner.os == 'Windows'
         uses: actions/upload-artifact@v4
         with:
-          name: VortexStage_v${{ steps.ver.outputs.version }}_Windows_VST3
-          path: build/VortexStage_artefacts/Release/VST3/VortexStage.vst3
-
-      - name: Upload macOS VST3 Artifact
-        if: runner.os == 'macOS'
-        uses: actions/upload-artifact@v4
-        with:
-          name: VortexStage_v${{ steps.ver.outputs.version }}_macOS_VST3
-          path: build/VortexStage_artefacts/Release/VST3/VortexStage.vst3
+          name: VORTEXSTAGE_v${{ steps.ver.outputs.version }}_Windows_VST3
+          path: build/VORTEXSTAGE_artefacts/Release/VST3/VORTEXSTAGE.vst3
